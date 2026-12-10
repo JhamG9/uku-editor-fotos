@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from uku import config
 from uku.core import autofix, metadata, raw
 from uku.core import settings as S
-from uku.services import export, photos, recipes, series, style
+from uku.services import ai, export, photos, recipes, series, style
 
 router = APIRouter(prefix="/api", tags=["fotos"])
 NO_CACHE = {"Cache-Control": "no-store"}
@@ -155,6 +155,27 @@ def retouch_source(body: SourceBody):
         return photos.retouch_source(photos.check(body.path), body.spot, body.before)
     except ValueError as e:
         return JSONResponse({"error": str(e)}, status_code=400)
+
+
+@router.post("/retouch/ai")
+def retouch_ai(body: SourceBody):
+    """Quitar con IA: rellena un trazo nuevo con LaMa (tarda unos segundos; la primera vez carga el modelo)."""
+    try:
+        return photos.retouch_ai(photos.check(body.path), body.spot, body.before)
+    except (ValueError, RuntimeError, FileNotFoundError) as e:
+        return JSONResponse({"error": str(e)}, status_code=409)
+
+
+@router.get("/ai")
+def ai_status():
+    """Si la IA está lista: PyTorch instalado y el modelo LaMa bajado (y cómo va si se está preparando)."""
+    return ai.status()
+
+
+@router.post("/ai/setup")
+def ai_setup():
+    """Prepara la IA: instala PyTorch y baja el modelo LaMa (206 MB) si faltan, en segundo plano."""
+    return ai.setup()
 
 
 @router.get("/preview")

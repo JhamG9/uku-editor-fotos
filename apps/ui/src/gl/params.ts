@@ -4,8 +4,8 @@
 export type Pts = [number, number][];
 export type Zone = { hue: number; sat: number; lum: number };
 // Un trazo del pincel corrector (como en backend/uku/core/retouch.py): en 0-1 de la foto sin girar ni recortar.
-export type SpotMode = "heal" | "clone";
-export type Spot = { mode: SpotMode; pts: [number, number][]; r: number; dx: number; dy: number; feather: number; opacity: number };
+export type SpotMode = "heal" | "clone" | "ai";
+export type Spot = { mode: SpotMode; pts: [number, number][]; r: number; dx: number; dy: number; feather: number; opacity: number; id?: string };
 export type Settings = {
   retouch?: Spot[];
   basic: Record<string, number> & { treatment?: unknown; profile?: unknown };

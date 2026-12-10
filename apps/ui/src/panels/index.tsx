@@ -2,11 +2,11 @@
 // Óptica, Calibración), Geometría e Historial. Los rangos y valores por defecto salen del motor (/api/schema).
 import { useAutoDialog } from "../components/AutoDialog";
 import { fitInside, tester } from "../gl/cropfit";
-import { useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from "react";
 import { Slider } from "../components/Slider";
 import { IcAutoStraight, IcChevron, IcTrash, IcEye, IcEyeOff, IcFlipH, IcFlipV, IcLock, IcOrient, IcReset, IcResetArc, IcRotL, IcRotR,
   IcUnlock } from "../components/Icons";
-import { api } from "../api/client";
+import { api, type AiStatus } from "../api/client";
 import { curveLut, hsv2rgb, points, profile, treatment, zone, type Pts, type Settings, type Spot } from "../gl/params";
 import { GROUPS, groupChanged, resetGroup } from "../gl/groups";
 import { fmt, useDevelop } from "../store/develop";
@@ -489,8 +489,9 @@ export function HealPanel() {
         <h3>Pincel corrector</h3>
         <button className="icon-btn" onClick={() => remove(true)} disabled={!n} title="Borrar todas las correcciones"><IcResetArc /></button>
       </div>
-      <Segmented value={mode} options={[["heal", "Corregir"], ["clone", "Clonar"]]}
-        onChange={(v) => set("mode", v, v === "clone" ? "Cambiar a clonar" : "Cambiar a corregir")} />
+      <Segmented value={mode} options={[["heal", "Corregir"], ["clone", "Clonar"], ["ai", "✦ Quitar IA"]]}
+        onChange={(v) => set("mode", v, v === "clone" ? "Cambiar a clonar" : v === "ai" ? "Cambiar a quitar con IA" : "Cambiar a corregir")} />
+      {mode === "ai" && <AiSetup />}
       <Slider label="Tamaño" value={size} min={4} max={1500} step={1} def={60} unit=" px"
         onChange={(v) => set("size", v, `Tamaño ${Math.round(v)}`)} />
       <Slider label="Desvanecer" value={feather} min={0} max={100} step={1} def={50}
@@ -506,12 +507,65 @@ export function HealPanel() {
       <p className="hint">
         {mode === "clone"
           ? <>Haz <b>⌥ clic</b> donde quieres copiar y pinta encima de lo que quieres tapar.</>
-          : <>Pinta sobre la mancha, el polvo o el cable: Uku busca de dónde copiar y empata el tono.</>}
-        {" "}Arrastra el círculo del origen para cambiarlo. <b>[</b> y <b>]</b> cambian el tamaño, <b>espacio</b> y
+          : mode === "ai"
+            ? <>Pinta sobre lo que quieres quitar (una persona, un letrero, un logo, un cable): la IA reconstruye lo
+              que hay detrás mirando alrededor. Tarda unos segundos. Pinta un poco más grande que el objeto.</>
+            : <>Pinta sobre la mancha, el polvo o el cable: Uku busca de dónde copiar y empata el tono.</>}
+        {mode !== "ai" && " Arrastra el círculo del origen para cambiarlo."}{" "}<b>[</b> y <b>]</b> cambian el tamaño, <b>espacio</b> y
         arrastrar mueve la foto, <b>Supr</b> borra la elegida.
       </p>
     </section>
   );
+}
+
+// Quitar con IA necesita PyTorch y el modelo LaMa: si faltan, se instalan una vez desde aquí.
+function AiSetup() {
+  const [st, setSt] = useState<AiStatus | null>(null);
+  useEffect(() => {
+    let alive = true, timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      const x = await api.aiStatus().catch(() => null);
+      if (!alive) return;
+      setSt(x);
+      if (x && x.setup.status === "instalando") timer = setTimeout(poll, 700);
+    };
+    void poll();
+    return () => { alive = false; clearTimeout(timer); };
+  }, []);
+  if (!st || st.ready) return null;
+  const busy = st.setup.status === "instalando";
+  const mb = (b: number) => Math.round(b / 1e6);
+  const start = async () => { setSt(await api.aiSetup()); setTimeout(async () => setSt(await api.aiStatus()), 300); };
+  return (
+    <div className="ai-setup">
+      {busy ? (
+        <>
+          <p><span className="spin" /> Preparando la IA: {st.setup.step || "…"}</p>
+          {st.download.status === "bajando" && (
+            <div className="progress"><i style={{ width: `${(st.download.done / st.download.total) * 100}%` }} /></div>
+          )}
+          {st.download.status === "bajando" && <p className="hint">{mb(st.download.done)} de {mb(st.download.total)} MB</p>}
+          <PollWhile on={busy} refresh={async () => setSt(await api.aiStatus())} />
+        </>
+      ) : (
+        <>
+          <p>Para quitar con IA hace falta preparar la IA una sola vez: {!st.torch && "instalar PyTorch (unos 400 MB) y "}
+            bajar el modelo LaMa ({mb(st.size)} MB). Todo queda en esta Mac.</p>
+          {st.setup.error && <p className="warn">{st.setup.error}</p>}
+          <button className="accent wide" onClick={() => void start()}>Preparar la IA</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function PollWhile({ on, refresh }: { on: boolean; refresh: () => Promise<void> }) {
+  useEffect(() => {
+    if (!on) return;
+    const t = setInterval(() => void refresh(), 700);
+    return () => clearInterval(t);
+  }, [on, refresh]);
+  return null;
 }
 
 export function HistoryPanel() {

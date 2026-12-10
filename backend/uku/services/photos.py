@@ -15,6 +15,7 @@ from PIL import Image, ImageOps
 
 from uku import config
 from uku.core import develop, raw, retouch
+from uku.services import ai  # noqa: F401  (Quitar con IA: conecta el relleno a retouch)
 
 PREVIEWS = config.CACHE / "previews"
 THUMBS = config.CACHE / "thumbs"
@@ -346,3 +347,15 @@ def retouch_source(p: Path, spot: dict, before) -> dict:
     lin, _ = retouched_preview(p, retouch.normalize(before))
     dx, dy = retouch.find_source(lin, sp[0])
     return {"dx": round(dx, 6), "dy": round(dy, 6)}
+
+
+def retouch_ai(p: Path, spot: dict, before) -> dict:
+    """Quitar con IA: calcula el relleno del trazo nuevo (sobre la foto con los trazos anteriores)."""
+    import time as _t
+    sp = retouch.normalize([{**spot, "mode": "ai"}])
+    if not sp:
+        raise ValueError("Trazo vacío")
+    t = _t.time()
+    lin, _ = retouched_preview(p, retouch.normalize(before))
+    ai.prepare(lin, sp[0])
+    return {"seconds": round(_t.time() - t, 2)}

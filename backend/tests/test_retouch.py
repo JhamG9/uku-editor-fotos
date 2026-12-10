@@ -80,3 +80,35 @@ def test_exportar_con_trazos(client, dng):
     assert r.status_code == 200, r.text
     r = client.post("/api/export", json={"path": str(dng)})
     assert r.status_code == 200, r.text
+
+
+def test_quitar_con_ia_usa_el_relleno_y_lo_guarda(monkeypatch, tmp_path):
+    from uku.ai import lama
+    from uku.services import ai
+    calls = []
+
+    def fake(rgb, hole):                       # en vez de LaMa: rellena con el promedio de alrededor
+        calls.append(rgb.shape)
+        out = rgb.copy()
+        out[hole] = rgb[~hole].mean(0)
+        return out[::2, ::2]                   # a menor escala, como el modelo
+    monkeypatch.setattr(lama, "fill_lowres", fake)
+    monkeypatch.setattr(ai, "CACHE", tmp_path)
+    monkeypatch.setattr(ai, "ready", lambda: True)
+    ai._mem.clear()
+    base, dirty = _scene()
+    sp = retouch.normalize([{"mode": "ai", "id": "abc", "pts": [[150.5 / 300, 100.5 / 200]], "r": 10 / 300,
+                             "feather": 0}])[0]
+    assert sp["id"] == "abc" and sp["mode"] == "ai"
+    ai.prepare(dirty, sp)
+    out = retouch.apply(dirty, [sp])
+    assert len(calls) == 1 and list(tmp_path.glob("*.npy"))     # se calculó una vez y quedó guardado
+    assert _err(out, base) < _err(dirty, base) / 3
+    ai._mem.clear()
+    retouch.apply(dirty, [sp])
+    assert len(calls) == 1                                        # leído de la caché, sin volver a calcular
+
+
+def test_estado_de_la_ia(client):
+    r = client.get("/api/ai")
+    assert r.status_code == 200 and {"ready", "torch", "model", "setup"} <= set(r.json())

@@ -8,6 +8,10 @@ export type Photo = { path: string; name: string; key: string; day: string | nul
 export type Opened = { photo: Photo & { preview: [number, number] }; folder: string; photos: Photo[] };
 export type Histogram = { r: number[]; g: number[]; b: number[]; l: number[]; clip_low: number; clip_high: number; pixels: number };
 export type Session = { last: string | null; name?: string; available?: boolean; volume?: string | null };
+// Quitar con IA: PyTorch y el modelo LaMa, y cómo va la instalación
+export type AiStatus = { ready: boolean; torch: boolean; model: boolean; size: number;
+  download: { status: string; done: number; total: number; error: string | null };
+  setup: { status: "idle" | "instalando" | "listo" | "error"; step: string; error: string | null } };
 export type UploadPlan = {
   tanda: string; folder: string; count: number; bytes: number; already: number; new_bytes: number;
   free: number; margin: number; ok: boolean; card: string | null; videos: number; inside: boolean; first: string | null;
@@ -109,6 +113,10 @@ export const api = {
     const at = (r.headers.get("X-At") ?? "0,0").split(",").map(Number);
     return { data: await r.arrayBuffer(), w: Number(r.headers.get("X-Width")), h: Number(r.headers.get("X-Height")), x: at[0], y: at[1] };
   },
+  retouchAi: (path: string, spot: Spot, before: Spot[]) =>
+    call<{ seconds: number }>("/api/retouch/ai", { path, spot, before }),
+  aiStatus: () => fetch("/api/ai").then((r) => r.json() as Promise<AiStatus>),
+  aiSetup: () => call<AiStatus>("/api/ai/setup", {}),
   retouchSource: (path: string, spot: Spot, before: Spot[]) =>
     call<{ dx: number; dy: number }>("/api/retouch/source", { path, spot, before }),
   render: async (path: string, settings: Settings) => {

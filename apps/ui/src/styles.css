@@ -413,3 +413,10 @@ button.auto.busy { opacity: 1; }
 .heal-tip { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); background: rgba(17,19,22,.88); color: #ddd;
   padding: 6px 12px; border-radius: 8px; font-size: 12px; pointer-events: none; white-space: nowrap; }
 .heal-panel .segmented { margin: 4px 0 10px; }
+.heal-tip .spin { width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
+.heal-tip.err { color: #ffb4a8; white-space: normal; max-width: 70%; text-align: center; }
+.heal-brush.ai circle { stroke: #e8d48a; }
+.ai-setup { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 0 0 10px; font-size: 12px; }
+.ai-setup p { margin: 0 0 8px; }
+.ai-setup .spin { width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
+.heal-panel .segmented button { white-space: nowrap; }

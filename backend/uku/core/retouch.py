@@ -3,7 +3,8 @@
 Trabaja sobre el RAW lineal, antes del revelado, así que la corrección se revela igual que el resto de la foto.
 Cada trazo es un dict de la receta (settings["retouch"]):
 
-    {"mode": "heal" | "clone", "pts": [[u, v], …], "r": radio, "dx": …, "dy": …, "feather": 0-100, "opacity": 0-100}
+    {"mode": "heal" | "clone" | "ai", "pts": [[u, v], …], "r": radio, "dx": …, "dy": …, "feather": 0-100,
+     "opacity": 0-100, "id": "…"}
 
 - pts: el trazo, en 0-1 de la foto sin girar ni recortar (la del sensor). Un clic es un trazo de un punto.
 - r: el radio del pincel, en fracción del lado mayor de la foto.
@@ -12,15 +13,21 @@ Cada trazo es un dict de la receta (settings["retouch"]):
 Corregir copia el origen y le ajusta el brillo y el color para que empate con lo que rodea al trazo: la diferencia
 de tono entre destino y origen se mide en el borde y se rellena hacia adentro con una membrana suave (pull-push),
 como la mezcla de Poisson. Así se conserva la textura del origen y desaparece la costura. Clonar lo copia tal cual.
+Quitar con IA ("ai") reconstruye lo que hay detrás con LaMa (uku/ai/lama.py), mirando un pedazo alrededor del
+trazo; el relleno se guarda por trazo (id) para que la vista previa y la exportación usen el mismo.
 Como todo está en 0-1, la vista previa y la exportación a resolución completa dan lo mismo.
 """
 from __future__ import annotations
 
 import math
+from typing import Callable
 
 import numpy as np
 
-MODES = ("heal", "clone")
+MODES = ("heal", "clone", "ai")
+# Quitar con IA: lo pone el servicio (uku/services/ai.py) para no atar este módulo a PyTorch.
+# AI(trazo, pedazo lineal, hueco) → el pedazo con el hueco relleno
+AI: Callable[[dict, np.ndarray, np.ndarray], np.ndarray] | None = None
 MAX_SPOTS = 400
 MAX_POINTS = 600
 LUMA = np.array([0.2627, 0.678, 0.0593], dtype=np.float32)
@@ -48,7 +55,9 @@ def normalize(spots) -> list[dict]:
             continue
         if not pts:
             continue
+        extra = {"id": str(sp["id"])[:40]} if sp.get("id") else {}
         out.append({
+            **extra,
             "mode": sp.get("mode") if sp.get("mode") in MODES else "heal",
             "pts": pts,
             "r": round(_num(sp.get("r"), 0.0005, 0.25, 0.01), 6),
@@ -106,9 +115,9 @@ def _distance(pts: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
     return d
 
 
-def _alpha(d: np.ndarray, R: float, feather: float) -> np.ndarray:
+def _alpha(d: np.ndarray, R: float, feather: float, soft: float = 0.8) -> np.ndarray:
     """Cuánto cubre el pincel: 1 en el centro y un borde suave (desvanecer) hasta el radio."""
-    r_in = R * (1 - 0.8 * feather / 100)
+    r_in = R * (1 - soft * feather / 100)
     if R - r_in < 0.75:
         return np.clip(R + 0.5 - d, 0, 1).astype(np.float32)
     t = np.clip((R - d) / (R - r_in), 0, 1)
@@ -169,8 +178,34 @@ def _blur(a: np.ndarray, sigma: float) -> np.ndarray:
 
 # ---------- aplicar ----------
 
+def ai_box(sp: dict, W: int, H: int) -> tuple[int, int, int, int]:
+    """El pedazo que mira la IA: el trazo y, alrededor, otro tanto (como mínimo 48 px) para que entienda la escena."""
+    pts, R, _ = _pixels(sp, W, H)
+    (x0, y0), (x1, y1) = pts.min(0) - R - 2, pts.max(0) + R + 2
+    c = max(x1 - x0, y1 - y0, 48.0)
+    return (max(0, int(x0 - c)), max(0, int(y0 - c)), min(W, int(math.ceil(x1 + c))), min(H, int(math.ceil(y1 + c))))
+
+
+def _apply_ai(img: np.ndarray, sp: dict) -> None:
+    if AI is None:
+        return
+    H, W = img.shape[:2]
+    pts, R, _ = _pixels(sp, W, H)
+    x0, y0, x1, y1 = ai_box(sp, W, H)
+    if x1 - x0 < 4 or y1 - y0 < 4:
+        return
+    dst = img[y0:y1, x0:x1].astype(np.float32)
+    d = _distance(pts, np.arange(x0, x1) + 0.5, np.arange(y0, y1) + 0.5)
+    a = _alpha(d, R, sp["feather"], soft=0.3) * (sp["opacity"] / 100)
+    out = AI(sp, dst, d < R + 1)
+    img[y0:y1, x0:x1] = (dst + a[..., None] * (out - dst)).astype(img.dtype)
+
+
 def apply_one(img: np.ndarray, sp: dict) -> None:
     """Aplica un trazo sobre img (alto, ancho, 3, lineal) en el lugar."""
+    if sp["mode"] == "ai":
+        _apply_ai(img, sp)
+        return
     H, W = img.shape[:2]
     pts, R, (sx, sy) = _pixels(sp, W, H)
     sx, sy = int(round(sx)), int(round(sy))

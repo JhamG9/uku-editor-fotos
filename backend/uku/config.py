@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]                # raíz del repositori
 DATA = Path(os.environ.get("UKU_DATA", ROOT)).expanduser()
 FOTOS = DATA / "Fotos"                                     # las fotos subidas, una carpeta por tanda
 CACHE = DATA / ".cache"                                    # vistas previas y miniaturas, regenerables
+MODELS = Path(os.environ.get("UKU_MODELS", DATA / "Modelos")).expanduser()   # modelos de IA (se bajan al usarlos)
 EXPORT = DATA / "Exportados"                               # JPEG exportados
 PREFS = DATA / "preferencias.json"                         # preferencias y la última foto abierta
 CACHE_LIMIT = int(os.environ.get("UKU_CACHE_GB", "2")) * 1024**3   # tope de las vistas previas guardadas

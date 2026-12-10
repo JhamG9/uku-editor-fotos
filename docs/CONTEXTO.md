@@ -526,7 +526,13 @@ Esto está por definir en el chat dedicado al proyecto.
   hiciste `⌥ clic`. Tamaño (`[` `]`), desvanecer y opacidad; el origen se arrastra; `Supr` borra. Trabaja sobre el
   lineal antes del revelado (`core/retouch.py`) y la interfaz recibe solo el pedazo corregido (`/api/retouch`).
   Falta: Visualizar manchas y que *Antes* muestre la foto sin corregir.
-- [ ] Pincel IA: Quitar con LaMa y luego Generar con Qwen-Image-Edit, midiendo tiempos en esta Mac.
+- [x] Pincel IA, **Quitar** (`Q` → ✦ Quitar IA): LaMa (Big LaMa, Apache-2.0) con PyTorch en la GPU de la Mac (Metal).
+  Mira el trazo y otro tanto alrededor, trabaja a 512 px (a más resolución deja manchas lisas), y al agrandarlo
+  se le devuelve el grano de la foto. El relleno se guarda por trazo en `.cache/ia` y la vista previa y la
+  exportación usan el mismo. La primera vez el panel instala PyTorch y baja el modelo (206 MB, con su SHA-256)
+  a `Modelos/`. Unos 1,5 s por trazo (2 s más la primera vez, al cargar el modelo).
+- [ ] Pincel IA, **Generar** con texto (Qwen-Image-Edit) y Expandir el lienzo.
+- [ ] El instalador `.dmg` tiene que llevar PyTorch o saber instalarlo en su Python.
 - [ ] Biblioteca con cuadrícula, estrellas y tandas. Ya hay: subir tandas y verlas; faltan estrellas, banderas y filtros.
 
 ## Logo y splash

@@ -6,6 +6,7 @@ from PIL import Image, ImageCms
 
 from uku import config
 from uku.core import develop, metadata, raw, retouch
+from uku.services import ai  # noqa: F401  (Quitar con IA: conecta el relleno a retouch)
 
 SRGB_ICC = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
 

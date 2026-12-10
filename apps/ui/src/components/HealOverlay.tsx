@@ -13,7 +13,8 @@ type Cam = { x0: number; y0: number; iw: number; ih: number; m: number };
 type Props = { cam: Cam; dpr: number; w: number; h: number; full: number; pan: (dx: number, dy: number) => void };
 type P = [number, number];
 
-export const spotLabel = (m: Spot["mode"]) => (m === "clone" ? "Clonar" : "Corregir");
+export const spotLabel = (m: Spot["mode"]) => (m === "clone" ? "Clonar" : m === "ai" ? "Quitar con IA" : "Corregir");
+const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 export function HealOverlay({ cam, dpr, w, h, full, pan }: Props) {
   const settings = useDevelop((s) => s.settings)!;
@@ -22,7 +23,8 @@ export function HealOverlay({ cam, dpr, w, h, full, pan }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<P | null>(null);          // el puntero, en px CSS de la capa
   const [stroke, setStroke] = useState<P[] | null>(null);       // el trazo que pintas (0-1 de la foto)
-  const [pending, setPending] = useState<Spot | null>(null);    // el trazo buscando su origen
+  const [pending, setPending] = useState<Spot | null>(null);    // el trazo buscando su origen (o rellenándose)
+  const [error, setError] = useState<string | null>(null);
   const [alt, setAlt] = useState(false);
   const [space, setSpace] = useState(false);
   const act = useRef<
@@ -72,6 +74,22 @@ export function HealOverlay({ cam, dpr, w, h, full, pan }: Props) {
       mode: brush.mode, pts: pts.map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)] as P), r: +brushR.toFixed(6),
       dx: 0, dy: 0, feather: brush.feather, opacity: brush.opacity,
     };
+    if (sp.mode === "ai") {
+      sp.id = newId();
+      setPending(sp); setError(null);
+      try {
+        await api.retouchAi(path, sp, before);
+      } catch (e) {
+        setError((e as Error).message);
+        return;
+      } finally { setPending(null); }
+      if (usePhotos.getState().photo?.path !== path) return;
+      const label = spotLabel(sp.mode);
+      useDevelop.getState().change((s) => { s.retouch = [...(s.retouch ?? []), sp]; }, label);
+      useDevelop.getState().commit(label);
+      setSpot((useDevelop.getState().settings?.retouch ?? []).length - 1);
+      return;
+    }
     let off: P | null = null;
     if (sp.mode === "clone") {
       const ed = useEdit.getState();
@@ -104,7 +122,7 @@ export function HealOverlay({ cam, dpr, w, h, full, pan }: Props) {
     const src = toSrc(settings, p);
     if (brush.mode === "clone" && e.altKey) { setCloneFrom(src); return; }
     if (pending) return;
-    setSpot(null);
+    setSpot(null); setError(null);
     act.current = { kind: "paint", pts: [src] };
     setStroke([src]);
   };
@@ -169,7 +187,7 @@ export function HealOverlay({ cam, dpr, w, h, full, pan }: Props) {
       onPointerCancel={up} onPointerLeave={() => setHover(null)}>
       <svg className="heal-svg">
         <defs>
-          {s && [[0, 0, "d"], [s.dx, s.dy, "s"]].map(([dx, dy, id]) => (
+          {s && [[0, 0, "d"], ...(s.mode === "ai" ? [] : [[s.dx, s.dy, "s"]])].map(([dx, dy, id]) => (
             <mask key={id as string} id={`heal-${id}`} maskUnits="userSpaceOnUse">
               <rect x="-10000" y="-10000" width="30000" height="30000" fill="white" />
               <path d={path(s.pts, dx as number, dy as number)} stroke="black" strokeWidth={Math.max(0, 2 * rCss(s.r) - 3)}
@@ -188,6 +206,7 @@ export function HealOverlay({ cam, dpr, w, h, full, pan }: Props) {
           const [ax, ay] = center(s.pts, s.dx, s.dy), [bx, by] = center(s.pts);
           const len = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / len, uy = (by - ay) / len, rr = rCss(s.r);
           const x1 = ax + ux * rr, y1 = ay + uy * rr, x2 = bx - ux * (rr + 2), y2 = by - uy * (rr + 2);
+          if (s.mode === "ai") return <g className="heal-sel"><path d={path(s.pts)} strokeWidth={R} mask="url(#heal-d)" className="ring" /></g>;
           return (
             <g className="heal-sel">
               {len > 2 * rr + 6 && <>
@@ -216,6 +235,7 @@ export function HealOverlay({ cam, dpr, w, h, full, pan }: Props) {
             return <g className="heal-target"><circle cx={x} cy={y} r={R} /><path d={`M${x - 8} ${y}h16M${x} ${y - 8}v16`} /></g>;
           }
           const src = cloneOffset && brush.mode === "clone" ? toSrc(settings, hover) : null;
+          if (brush.mode === "ai") return <g className="heal-brush ai"><circle cx={x} cy={y} r={R} /></g>;
           const o = src ? toScreen(settings, [src[0] + cloneOffset![0], src[1] + cloneOffset![1]]) : null;
           return (
             <g className="heal-brush">
@@ -227,7 +247,9 @@ export function HealOverlay({ cam, dpr, w, h, full, pan }: Props) {
         })()}
       </svg>
       {cloneHint && <div className="heal-tip">Clonar: <b>⌥ clic</b> donde quieres copiar y luego pinta</div>}
-      {pending && <div className="heal-tip">Buscando de dónde copiar…</div>}
+      {pending && <div className="heal-tip">{pending.mode === "ai"
+        ? <><span className="spin" />✦ Quitando con IA…</> : "Buscando de dónde copiar…"}</div>}
+      {error && !pending && <div className="heal-tip err">{error}</div>}
     </div>
   );
 }

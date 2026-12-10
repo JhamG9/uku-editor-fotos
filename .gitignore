@@ -47,3 +47,6 @@ dist/
 /docs/img/antes-despues-*.jpg
 /docs/img/nitidez-visor.jpg
 /docs/img/mi-estilo-prueba.jpg
+
+# Modelos de IA (se bajan la primera vez)
+/Modelos/
