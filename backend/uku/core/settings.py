@@ -8,6 +8,8 @@ recetas viejas siguen sirviendo cuando se agregan controles.
 """
 import copy
 
+from uku.core import retouch
+
 # (clave, etiqueta, mínimo, máximo, paso, por defecto)
 Slider = tuple[str, str, float, float, float, float]
 
@@ -112,6 +114,7 @@ def defaults() -> dict:
     s["hsl"] = {"hue": [0] * 8, "sat": [0] * 8, "lum": [0] * 8}
     for z, _ in GRADING_ZONES:
         s["grading"][z] = {"hue": 0, "sat": 0, "lum": 0}
+    s["retouch"] = []           # pincel corrector: trazos de corregir y clonar (core/retouch.py)
     return s
 
 
@@ -176,6 +179,7 @@ def normalize(settings: dict | None) -> dict:
         src = g.get(z) or {}
         out["grading"][z] = {"hue": _clamp(src.get("hue", 0), 0, 360, 0), "sat": _clamp(src.get("sat", 0), 0, 100, 0),
                              "lum": _clamp(src.get("lum", 0), -100, 100, 0)}
+    out["retouch"] = retouch.normalize(s.get("retouch"))
     return out
 
 

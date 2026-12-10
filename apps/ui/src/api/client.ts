@@ -1,4 +1,4 @@
-import type { Settings } from "../gl/params";
+import type { Settings, Spot } from "../gl/params";
 
 // Llamadas al motor. Cualquier fallo del motor llega como {"error": "..."}.
 
@@ -101,6 +101,16 @@ export const api = {
     return { data: await r.arrayBuffer(), w: Number(r.headers.get("X-Width")), h: Number(r.headers.get("X-Height")),
       box: [x[0], x[1], x[2], x[3]] as [number, number, number, number] };
   },
+  // pincel corrector: el pedazo de la vista previa que cambia de los trazos prev a next, ya corregido
+  retouch: async (path: string, prev: Spot[], next: Spot[]) => {
+    const r = await fetch("/api/retouch", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path, prev, retouch: next }) });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const at = (r.headers.get("X-At") ?? "0,0").split(",").map(Number);
+    return { data: await r.arrayBuffer(), w: Number(r.headers.get("X-Width")), h: Number(r.headers.get("X-Height")), x: at[0], y: at[1] };
+  },
+  retouchSource: (path: string, spot: Spot, before: Spot[]) =>
+    call<{ dx: number; dy: number }>("/api/retouch/source", { path, spot, before }),
   render: async (path: string, settings: Settings) => {
     const r = await fetch("/api/render", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path, settings }) });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);

@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 
 import { effective } from "../gl/groups";
 import { api, type PhotoInfo } from "../api/client";
 import { CropOverlay } from "./CropOverlay";
+import { HealOverlay } from "./HealOverlay";
 import { cropOf, fullFrame, setDims, type Rect } from "../gl/cropfit";
 import { Renderer, type Box, type Cam } from "../gl/renderer";
-import { sourcePoint, type Settings } from "../gl/params";
+import { sourcePoint, type Settings, type Spot } from "../gl/params";
 import { useDevelop } from "../store/develop";
 import { useEdit, ZOOMS, type Zoom } from "../store/edit";
 import { usePhotos } from "../store/photos";
@@ -12,6 +13,8 @@ import { usePhotos } from "../store/photos";
 let current: Renderer | null = null;
 // el tamaño de la salida en píxeles de la vista previa (para el panel de recorte)
 export const frameDims = () => ({ w: current?.ow ?? 0, h: current?.oh ?? 0 });
+// el lado mayor del RAW en píxeles (para el tamaño del pincel corrector)
+export const frameFull = () => Math.max(current?.fullW ?? 0, current?.fullH ?? 0);
 setDims((s) => (current ? fullFrame(s, current.w, current.h) : { w: 0, h: 0 }));
 
 const PAD = 22;             // margen alrededor de la foto en Encajar (px CSS)
@@ -26,6 +29,7 @@ export function Viewer() {
   const ref = useRef<HTMLCanvasElement>(null);
   const photo = usePhotos((s) => s.photo);
   const cropping = useEdit((s) => s.tool === "geometria" && s.view === "despues");
+  const healing = useEdit((s) => s.tool === "corrector" && s.view === "despues");
   const autoBusy = useDevelop((s) => s.autoBusy);
   const [ready, setReady] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -60,6 +64,34 @@ export function Viewer() {
     }).catch((e) => usePhotos.setState({ error: (e as Error).message }));
     return () => { alive = false; };
   }, [photo]);
+
+  // pincel corrector: la textura lleva los trazos ya corregidos por el motor; cuando cambian (pintar, deshacer,
+  // otra foto) se pide solo el pedazo que cambió. Una petición a la vez; si cambió mientras tanto, otra al terminar.
+  useEffect(() => {
+    if (!ready) return;
+    let shown: Spot[] = [], busy = false, alive = true;
+    const sync = async () => {
+      const r = current, path = usePhotos.getState().photo?.path;
+      const want = useDevelop.getState().settings?.retouch ?? [];
+      if (busy || !r || !path || JSON.stringify(want) === JSON.stringify(shown)) return;
+      busy = true;
+      try {
+        const x = await api.retouch(path, shown, want);
+        if (!alive || current !== r || usePhotos.getState().photo?.path !== path) return;
+        if (x.w && x.h) r.patch(x.data, x.w, x.h, x.x, x.y);
+        shown = want;
+        r.clearDetail();
+        redraw.current(true);
+        busy = false;
+        void sync();
+      } catch (e) {
+        usePhotos.setState({ error: `Pincel corrector: ${(e as Error).message}` });
+      } finally { busy = false; }
+    };
+    void sync();
+    const un = useDevelop.subscribe((st, prev) => { if (st.settings?.retouch !== prev.settings?.retouch) void sync(); });
+    return () => { alive = false; un(); };
+  }, [ready]);
 
   // dibujar (un cuadro por vez); con dirty, los ajustes cambiaron: revelar de nuevo y luego el histograma
   useEffect(() => {
@@ -196,13 +228,14 @@ export function Viewer() {
       const dpr = window.devicePixelRatio || 1, rect = el.getBoundingClientRect();
       zoomAt((g.clientX - rect.left) * dpr, (g.clientY - rect.top) * dpr, start * g.scale);
     };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    el.addEventListener("gesturestart", onStart);
-    el.addEventListener("gesturechange", onChange);
+    const host = el.parentElement ?? el;          // el escenario: también bajo el pincel corrector
+    host.addEventListener("wheel", onWheel, { passive: false });
+    host.addEventListener("gesturestart", onStart);
+    host.addEventListener("gesturechange", onChange);
     return () => {
-      el.removeEventListener("wheel", onWheel);
-      el.removeEventListener("gesturestart", onStart);
-      el.removeEventListener("gesturechange", onChange);
+      host.removeEventListener("wheel", onWheel);
+      host.removeEventListener("gesturestart", onStart);
+      host.removeEventListener("gesturechange", onChange);
     };
   }, []);
 
@@ -253,6 +286,14 @@ export function Viewer() {
     zoomAt(px, py, last.current);
   };
 
+  // mover la foto (px CSS), para el pincel corrector con espacio
+  const panBy = (dx: number, dy: number) => {
+    const c = cam.current, d = window.devicePixelRatio || 1;
+    if (!c || (c.iw <= c.cw && c.ih <= c.ch)) return;
+    center.current = { x: center.current.x - (dx * d) / c.iw, y: center.current.y - (dy * d) / c.ih };
+    redraw.current(false);
+  };
+
   // navegador: llevar el centro a ese punto de la foto
   const goTo = (x: number, y: number) => { center.current = { x, y }; redraw.current(false); };
 
@@ -267,6 +308,9 @@ export function Viewer() {
       {cropping && shown && view && current && (
         <CropOverlay box={{ x: view.x0 / dpr, y: view.y0 / dpr, width: view.iw / dpr, height: view.ih / dpr }}
           {...full(current)} />
+      )}
+      {healing && shown && view && current && (
+        <HealOverlay cam={view} dpr={dpr} w={current.w} h={current.h} full={Math.max(current.fullW, current.fullH)} pan={panBy} />
       )}
       {shown && zoomed && !cropping && view && <Navigator view={view} goTo={goTo} />}
       {shown && loadingDetail && <div className="detail-tag">Cargando detalle…</div>}

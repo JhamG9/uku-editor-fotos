@@ -270,7 +270,7 @@ el tramo cambiado se ve en claro y la flecha ◀ despliega los controles de más
 | `⌘+` / `⌘−` / `⌘0` | Acercar / alejar / Encajar |
 | `Tab` / `⇧Tab` / `F` | Sin paneles a los lados / solo la foto / pantalla completa |
 | `⌘[` / `⌘]` | Girar 90° a la izquierda / derecha |
-| `Q` | Pincel corrector (más adelante) |
+| `Q` | Pincel corrector (`[` `]` tamaño, `⌥ clic` origen al clonar, `Supr` borra) |
 | `[` / `]` | Tamaño del pincel |
 | `⌘Z` / `⌘⇧Z` | Deshacer / rehacer (historial completo) |
 | `⌘⇧R` | Restablecer todo |
@@ -521,7 +521,11 @@ Esto está por definir en el chat dedicado al proyecto.
   versión por reglas; la buena llega con Mi estilo.
 - [x] Mi estilo con RAW + JPG final (opción B): subir pares, aprender, ✦ Auto con tu estilo y a toda una tanda.
 - [ ] Mi estilo, opción A: leer los `.xmp` de Lightroom (tus números exactos).
-- [ ] Pincel corrector (corregir y clonar).
+- [x] Pincel corrector (`Q`), como el Pincel corrector puntual de Photoshop: **Corregir** busca solo de dónde
+  copiar y empata el tono con el borde (membrana pull-push en log, como Poisson); **Clonar** copia desde donde
+  hiciste `⌥ clic`. Tamaño (`[` `]`), desvanecer y opacidad; el origen se arrastra; `Supr` borra. Trabaja sobre el
+  lineal antes del revelado (`core/retouch.py`) y la interfaz recibe solo el pedazo corregido (`/api/retouch`).
+  Falta: Visualizar manchas y que *Antes* muestre la foto sin corregir.
 - [ ] Pincel IA: Quitar con LaMa y luego Generar con Qwen-Image-Edit, midiendo tiempos en esta Mac.
 - [ ] Biblioteca con cuadrícula, estrellas y tandas. Ya hay: subir tandas y verlas; faltan estrellas, banderas y filtros.
 

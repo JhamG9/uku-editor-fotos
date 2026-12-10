@@ -55,13 +55,34 @@ function useShortcuts() {
         return;
       }
       if (k === "a" && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); void dev.auto(); return; }
+      const ed = useEdit.getState(), healing = ed.module === "revelar" && ed.tool === "corrector";
+      // [ y ]: el tamaño del pincel, como Photoshop. Por la tecla física también, porque en el teclado español
+      // los corchetes van con ⌥.
+      const bracket = e.key === "[" || e.key === "]" ? e.key
+        : !e.altKey && (e.code === "BracketLeft" || e.code === "BracketRight") ? (e.code === "BracketRight" ? "]" : "[") : null;
+      if (healing && bracket && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        const f = bracket === "]" ? 1.15 : 1 / 1.15;
+        ed.setBrush({ size: Math.round(Math.min(1500, Math.max(4, ed.brush.size * f))) });
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (healing && (k === "backspace" || k === "delete") && ed.spot !== null && !onRange) {
+        e.preventDefault();
+        const i = ed.spot;
+        dev.change((s) => { s.retouch = (s.retouch ?? []).filter((_, j) => j !== i); }, "Borrar corrección");
+        dev.commit("Borrar corrección");
+        ed.setSpot(null);
+        return;
+      }
+      if (healing && k === " ") return;                                // espacio: la mano, para mover la foto
       if (k === "g") setModule("biblioteca");
       else if (k === "d") setModule("revelar");
       else if (k === "\\") toggleBefore();
       else if (k === "e") { setModule("revelar"); setTool("editar"); }
       else if (k === "r") { setModule("revelar"); setTool("geometria"); }
       else if (k === "h") { setModule("revelar"); setTool("historial"); }
+      else if (k === "q") { setModule("revelar"); setTool(useEdit.getState().tool === "corrector" ? "editar" : "corrector"); }
       else if (k === "z" || k === " ") {       // Z o espacio: Encajar ↔ el último zoom
         e.preventDefault();
         const z = useEdit.getState();
@@ -80,7 +101,12 @@ function useShortcuts() {
         else void document.documentElement.requestFullscreen?.().catch(() => {});
       }
       else if (k === "y") toggleSplit();
-      else if (k === "escape") { dismiss(); if (useEdit.getState().tool === "geometria") setTool("editar"); }
+      else if (k === "escape") {
+        dismiss();
+        const ed2 = useEdit.getState();
+        if (ed2.tool === "corrector" && ed2.spot !== null) ed2.setSpot(null);
+        else if (ed2.tool === "geometria" || ed2.tool === "corrector") setTool("editar");
+      }
       else if (k === "enter" && useEdit.getState().tool === "geometria") setTool("editar");
       else if ((k === "arrowleft" || k === "arrowright") && !onRange) {
         const { photos, photo, open, loading } = usePhotos.getState();

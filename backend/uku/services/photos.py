@@ -6,6 +6,7 @@ porque el ruido del sensor no deja), con una clave que cambia si cambia el RAW. 
 """
 import hashlib
 import io
+import threading
 import time
 from pathlib import Path
 
@@ -13,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from uku import config
-from uku.core import develop, raw
+from uku.core import develop, raw, retouch
 
 PREVIEWS = config.CACHE / "previews"
 THUMBS = config.CACHE / "thumbs"
@@ -82,7 +83,7 @@ def detail_payload(p: Path, box: tuple[float, float, float, float]) -> tuple[byt
     box: (izq, arriba, der, abajo) en 0-1 de la foto. Las guías se calculan con margen alrededor y con los radios
     de la foto entera, así que se ve igual que al exportar. Devuelve el mismo formato que linear_payload y la
     caja que de verdad entregó (ajustada a píxeles)."""
-    full = full_linear(p)
+    full = retouched_full(p, current_spots(p))
     H, W = full.shape[:2]
     x0, x1 = (int(np.floor(np.clip(v, 0, 1) * W)) for v in (box[0], box[2]))
     y0, y1 = (int(np.floor(np.clip(v, 0, 1) * H)) for v in (box[1], box[3]))
@@ -145,7 +146,8 @@ def preview_guides(p: Path) -> np.ndarray:
 
 
 def render_preview(p: Path, settings: dict | None = None) -> np.ndarray:
-    return develop.render(linear_preview(p), preview_guides(p), settings)
+    lin, g = retouched_preview(p, retouch.normalize((settings or {}).get("retouch")))
+    return develop.render(lin, g, settings)
 
 
 def preview_jpeg(p: Path, settings: dict | None = None, quality: int = 90, edge: int | None = None) -> bytes:
@@ -204,3 +206,143 @@ def thumbnail(p: Path, edge: int = 320) -> bytes:
     THUMBS.mkdir(parents=True, exist_ok=True)
     f.write_bytes(buf.getvalue())
     return buf.getvalue()
+
+
+# ---------- pincel corrector ----------
+# La interfaz revela en la GPU la vista previa lineal: con trazos del pincel corrector se le manda solo el pedazo
+# que cambió (lineal y guías), ya corregido. Aquí se guardan la vista previa y la foto entera con los trazos de
+# ahora; un trazo nuevo al final solo corrige lo suyo, sin rehacer los anteriores.
+
+_RT: dict[str, tuple[list, np.ndarray, np.ndarray]] = {}       # foto → (trazos, lineal, guías) de la vista previa
+_RT_FULL: dict[str, tuple[list, np.ndarray]] = {}              # foto → (trazos, lineal a resolución completa)
+_SPOTS: dict[str, list] = {}                                   # los trazos que se ven ahora (para el zoom)
+_RT_LOCK = threading.RLock()                                   # las cachés se corrigen en el lugar
+
+
+def _same_start(a: list, b: list) -> int:
+    n = 0
+    for x, y in zip(a, b):
+        if x != y:
+            break
+        n += 1
+    return n
+
+
+def _limit(cache: dict, k: str, n: int) -> None:
+    cache.pop(k, None)
+    while len(cache) >= n:
+        cache.pop(next(iter(cache)))
+
+
+def guide_pad(edge: int) -> int:
+    """Hasta dónde llega el cambio de un píxel en las guías (el desenfoque más grande)."""
+    return int(np.ceil(3 * max(develop.SIGMAS) * edge / develop.REF_EDGE)) + 4
+
+
+def _union(boxes: list[tuple[int, int, int, int]], pad: int, W: int, H: int):
+    if not boxes:
+        return None
+    x0, y0 = min(b[0] for b in boxes) - pad, min(b[1] for b in boxes) - pad
+    x1, y1 = max(b[2] for b in boxes) + pad, max(b[3] for b in boxes) + pad
+    x0, y0, x1, y1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
+    return (x0, y0, x1, y1) if x1 > x0 and y1 > y0 else None
+
+
+def _refresh_guides(lin: np.ndarray, g: np.ndarray, boxes: list) -> None:
+    """Rehace las guías donde cambió la foto (cada caja con su margen), igual que preview_guides."""
+    H, W = lin.shape[:2]
+    pad = guide_pad(max(H, W))
+    for b in boxes:
+        inner = _union([b], pad, W, H)
+        outer = _union([b], 2 * pad, W, H)
+        if not inner or not outer:
+            continue
+        G = develop.guides(lin[outer[1]:outer[3], outer[0]:outer[2]], edge=max(H, W))
+        G = G.astype(np.float16).astype(np.float32)
+        g[inner[1]:inner[3], inner[0]:inner[2]] = G[inner[1] - outer[1]:inner[3] - outer[1],
+                                                     inner[0] - outer[0]:inner[2] - outer[0]]
+
+
+def retouched_preview(p: Path, spots: list) -> tuple[np.ndarray, np.ndarray]:
+    """La vista previa lineal y sus guías con los trazos del pincel corrector."""
+    with _RT_LOCK:
+        return _retouched_preview(p, spots)
+
+
+def _retouched_preview(p: Path, spots: list) -> tuple[np.ndarray, np.ndarray]:
+    if not spots:
+        return linear_preview(p), preview_guides(p)
+    k = key(p)
+    old = _RT.get(k)
+    if old and old[0] == spots:
+        return old[1], old[2]
+    H, W = linear_preview(p).shape[:2]
+    if old and _same_start(old[0], spots) == len(old[0]):
+        lin, g, changed = old[1], old[2], spots[len(old[0]):]               # solo los trazos nuevos
+        retouch.apply(lin, changed, copy=False)
+    else:
+        n = _same_start(old[0], spots) if old else 0
+        lin = retouch.apply(linear_preview(p), spots)
+        g = old[2] if old else preview_guides(p).copy()
+        changed = (old[0][n:] if old else []) + spots[n:]
+    _refresh_guides(lin, g, [retouch.box(sp, W, H) for sp in changed])
+    _limit(_RT, k, 2)
+    _RT[k] = (list(spots), lin, g)
+    return lin, g
+
+
+def retouched_full(p: Path, spots: list) -> np.ndarray:
+    """La foto entera (float16) con los trazos: para el zoom."""
+    with _RT_LOCK:
+        return _retouched_full(p, spots)
+
+
+def _retouched_full(p: Path, spots: list) -> np.ndarray:
+    if not spots:
+        return full_linear(p)
+    k = key(p)
+    old = _RT_FULL.get(k)
+    if old and old[0] == spots:
+        return old[1]
+    if old and _same_start(old[0], spots) == len(old[0]):
+        arr = retouch.apply(old[1], spots[len(old[0]):], copy=False)
+    else:
+        arr = retouch.apply(full_linear(p), spots)
+    _limit(_RT_FULL, k, 1)
+    _RT_FULL[k] = (list(spots), arr)
+    return arr
+
+
+def current_spots(p: Path) -> list:
+    k = key(p)
+    if k not in _SPOTS:
+        from uku.services import recipes
+        _SPOTS[k] = recipes.settings_of(p).get("retouch") or []
+    return _SPOTS[k]
+
+
+def retouch_patch(p: Path, prev, spots) -> tuple[bytes, int, int, int, int]:
+    """El pedazo de la vista previa (formato de linear_payload) que cambia al pasar de los trazos prev a spots,
+    ya corregido, y dónde va (x0, y0 en píxeles de la vista previa). Sin cambios: w = h = 0."""
+    prev, spots = retouch.normalize(prev), retouch.normalize(spots)
+    _SPOTS[key(p)] = spots
+    lin, g = retouched_preview(p, spots)
+    H, W = lin.shape[:2]
+    n = _same_start(prev, spots)
+    b = _union([retouch.box(sp, W, H) for sp in prev[n:] + spots[n:]], guide_pad(max(H, W)), W, H)
+    if not b:
+        return b"", 0, 0, 0, 0
+    x0, y0, x1, y1 = b
+    a = np.concatenate([lin[y0:y1, x0:x1], g[y0:y1, x0:x1, :1]], -1).astype(np.float16)
+    c = g[y0:y1, x0:x1, 1:].astype(np.float16)
+    return a.tobytes() + c.tobytes(), x1 - x0, y1 - y0, x0, y0
+
+
+def retouch_source(p: Path, spot: dict, before) -> dict:
+    """Corregir automático: de dónde copiar para este trazo (sobre la foto con los trazos anteriores)."""
+    sp = retouch.normalize([spot])
+    if not sp:
+        raise ValueError("Trazo vacío")
+    lin, _ = retouched_preview(p, retouch.normalize(before))
+    dx, dy = retouch.find_source(lin, sp[0])
+    return {"dx": round(dx, 6), "dy": round(dy, 6)}

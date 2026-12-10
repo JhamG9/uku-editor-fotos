@@ -4,15 +4,15 @@ import { useAutoDialog } from "../components/AutoDialog";
 import { fitInside, tester } from "../gl/cropfit";
 import { useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from "react";
 import { Slider } from "../components/Slider";
-import { IcAutoStraight, IcChevron, IcEye, IcEyeOff, IcFlipH, IcFlipV, IcLock, IcOrient, IcReset, IcResetArc, IcRotL, IcRotR,
+import { IcAutoStraight, IcChevron, IcTrash, IcEye, IcEyeOff, IcFlipH, IcFlipV, IcLock, IcOrient, IcReset, IcResetArc, IcRotL, IcRotR,
   IcUnlock } from "../components/Icons";
 import { api } from "../api/client";
-import { curveLut, hsv2rgb, points, profile, treatment, zone, type Pts, type Settings } from "../gl/params";
+import { curveLut, hsv2rgb, points, profile, treatment, zone, type Pts, type Settings, type Spot } from "../gl/params";
 import { GROUPS, groupChanged, resetGroup } from "../gl/groups";
 import { fmt, useDevelop } from "../store/develop";
 import { ASPECTS, OVERLAYS, useEdit, type Overlay } from "../store/edit";
 import { fitAspect } from "../components/CropOverlay";
-import { frameDims } from "../components/Viewer";
+import { frameDims, frameFull } from "../components/Viewer";
 import { flipPhoto, setCrop, turnPhoto } from "../store/geometry";
 
 type PanelId = keyof Settings;
@@ -447,6 +447,70 @@ export function GeometryPanel() {
         {S("geometry", "vertical", "Vertical")}{S("geometry", "horizontal", "Horizontal")}{S("geometry", "scale", "Escala", undefined, " %")}
       </Group>
     </>
+  );
+}
+
+// El pincel corrector, como en Photoshop y Lightroom: Corregir (busca de dónde copiar y empata el tono) o Clonar
+// (copia tal cual desde donde hiciste ⌥ clic). Con un trazo elegido, los controles cambian ese trazo.
+export function HealPanel() {
+  const spots = useDevelop((s) => s.settings?.retouch) ?? [];
+  const full = useDevelop((s) => s.path) ? frameFull() : 0;
+  const { change, commit } = useDevelop();
+  const { brush, setBrush, spot: sel, setSpot, setCloneFrom } = useEdit();
+  const sp: Spot | null = sel !== null ? spots[sel] ?? null : null;
+  const size = sp && full ? Math.round(sp.r * 2 * full) : brush.size;
+  const feather = sp ? sp.feather : brush.feather;
+  const opacity = sp ? sp.opacity : brush.opacity;
+  const mode = sp ? sp.mode : brush.mode;
+  // con un trazo elegido se cambia el trazo; si no, el pincel
+  const set = (k: "size" | "feather" | "opacity" | "mode", v: number | Spot["mode"], label: string) => {
+    if (k !== "mode" || !sp) setBrush({ [k]: v });
+    if (k === "mode" && !sp) setCloneFrom(null);
+    if (!sp || sel === null) return;
+    change((s) => {
+      const x = s.retouch?.[sel];
+      if (!x) return;
+      if (k === "size") x.r = +((v as number) / 2 / (full || 1)).toFixed(6);
+      else if (k === "mode") x.mode = v as Spot["mode"];
+      else x[k] = v as number;
+    }, label);
+    if (k === "mode") commit(label);
+  };
+  const remove = (all: boolean) => {
+    const label = all ? "Borrar las correcciones" : "Borrar corrección";
+    change((s) => { s.retouch = all ? [] : (s.retouch ?? []).filter((_, i) => i !== sel); }, label);
+    commit(label);
+    setSpot(null);
+  };
+  const n = spots.length;
+  return (
+    <section className="crop-panel heal-panel">
+      <div className="crop-head">
+        <h3>Pincel corrector</h3>
+        <button className="icon-btn" onClick={() => remove(true)} disabled={!n} title="Borrar todas las correcciones"><IcResetArc /></button>
+      </div>
+      <Segmented value={mode} options={[["heal", "Corregir"], ["clone", "Clonar"]]}
+        onChange={(v) => set("mode", v, v === "clone" ? "Cambiar a clonar" : "Cambiar a corregir")} />
+      <Slider label="Tamaño" value={size} min={4} max={1500} step={1} def={60} unit=" px"
+        onChange={(v) => set("size", v, `Tamaño ${Math.round(v)}`)} />
+      <Slider label="Desvanecer" value={feather} min={0} max={100} step={1} def={50}
+        onChange={(v) => set("feather", v, `Desvanecer ${Math.round(v)}`)} />
+      <Slider label="Opacidad" value={opacity} min={1} max={100} step={1} def={100}
+        onChange={(v) => set("opacity", v, `Opacidad ${Math.round(v)}`)} />
+      <div className="crop-row">
+        <span className="crop-lbl">{n ? `${n} ${n === 1 ? "corrección" : "correcciones"}` : "Sin correcciones"}
+          {sp && ` · editando la ${sel! + 1}`}</span>
+        <span className="grow" />
+        {sp && <button className="icon-btn big" onClick={() => remove(false)} title="Borrar esta corrección (Supr)"><IcTrash /></button>}
+      </div>
+      <p className="hint">
+        {mode === "clone"
+          ? <>Haz <b>⌥ clic</b> donde quieres copiar y pinta encima de lo que quieres tapar.</>
+          : <>Pinta sobre la mancha, el polvo o el cable: Uku busca de dónde copiar y empata el tono.</>}
+        {" "}Arrastra el círculo del origen para cambiarlo. <b>[</b> y <b>]</b> cambian el tamaño, <b>espacio</b> y
+        arrastrar mueve la foto, <b>Supr</b> borra la elegida.
+      </p>
+    </section>
   );
 }
 

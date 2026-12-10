@@ -3,7 +3,11 @@
 
 export type Pts = [number, number][];
 export type Zone = { hue: number; sat: number; lum: number };
+// Un trazo del pincel corrector (como en backend/uku/core/retouch.py): en 0-1 de la foto sin girar ni recortar.
+export type SpotMode = "heal" | "clone";
+export type Spot = { mode: SpotMode; pts: [number, number][]; r: number; dx: number; dy: number; feather: number; opacity: number };
 export type Settings = {
+  retouch?: Spot[];
   basic: Record<string, number> & { treatment?: unknown; profile?: unknown };
   curve: Record<string, number> & { points?: unknown };
   hsl: { hue: number[]; sat: number[]; lum: number[] };
@@ -173,4 +177,24 @@ export function sourcePoint(s: Settings, w: number, h: number, u: number, v: num
   if (P.turn === 2) return [1 - qx, 1 - qy];
   if (P.turn === 3) return [1 - qy, qx];
   return [qx, qy];
+}
+
+// Al revés que sourcePoint: de un punto de la foto (x, y en 0-1) a dónde se ve en la salida (u, v). Con giros o
+// geometría no hay fórmula cerrada: Newton con derivadas numéricas (converge en pocos pasos, es casi afín).
+export function outputPoint(s: Settings, w: number, h: number, x: number, y: number): [number, number] {
+  if (params(s).geoIdent) return [x, y];
+  let u = 0.5, v = 0.5;
+  const e = 1e-4;
+  for (let i = 0; i < 12; i++) {
+    const [fx, fy] = sourcePoint(s, w, h, u, v);
+    const rx = fx - x, ry = fy - y;
+    if (Math.abs(rx) + Math.abs(ry) < 1e-7) break;
+    const [ax, ay] = sourcePoint(s, w, h, u + e, v), [bx, by] = sourcePoint(s, w, h, u, v + e);
+    const j11 = (ax - fx) / e, j21 = (ay - fy) / e, j12 = (bx - fx) / e, j22 = (by - fy) / e;
+    const det = j11 * j22 - j12 * j21;
+    if (Math.abs(det) < 1e-12) break;
+    u -= (j22 * rx - j12 * ry) / det;
+    v -= (-j21 * rx + j11 * ry) / det;
+  }
+  return [u, v];
 }

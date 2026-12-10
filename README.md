@@ -25,6 +25,8 @@ prepara fotos. Todo corre en tu Mac, sin nube ni suscripción, y tus fotos no sa
   endereza el horizonte. Cada foto queda marcada **AUTO** o **MANUAL**, como en Kanu, y las que moviste a mano
   no se tocan.
 - **Pasar a la serie**: lo que corriges en una foto se suma a las tomadas seguidas en el mismo lugar.
+- **Pincel corrector como el de Photoshop**: pintas sobre una mancha, el polvo o un cable y Uku la tapa con
+  píxeles de la misma foto, empatando el tono; o clonas desde donde hiciste `⌥ clic`.
 - **Recorta y endereza como Lightroom**: el recorte nunca se sale de la foto, se endereza arrastrando por fuera
   y hay AUTO para el horizonte.
 - **Visor con el detalle real del RAW**: 100 % píxel a píxel, navegador, antes y después, y los atajos de Lightroom.

@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { Filmstrip } from "../components/Filmstrip";
 import { HistogramView } from "../components/HistogramView";
-import { IcCopy, IcCrop, IcEdit, IcHistory, IcRedo, IcReset, IcUndo } from "../components/Icons";
+import { IcCopy, IcCrop, IcEdit, IcHeal, IcHistory, IcRedo, IcReset, IcUndo } from "../components/Icons";
 import { Viewer } from "../components/Viewer";
-import { EditPanel, GeometryPanel, HistoryPanel } from "../panels";
+import { EditPanel, GeometryPanel, HealPanel, HistoryPanel } from "../panels";
 import { useDevelop } from "../store/develop";
 import { useEdit, ZOOMS, type Tool, type View } from "../store/edit";
 import { useLibrary } from "../store/library";
@@ -125,6 +125,7 @@ function SeriesButton() {
 const RAIL: { id: Tool; title: string; icon: () => React.ReactElement; key: string }[] = [
   { id: "editar", title: "Editar", icon: IcEdit, key: "E" },
   { id: "geometria", title: "Enderezar y geometría", icon: IcCrop, key: "R" },
+  { id: "corrector", title: "Pincel corrector", icon: IcHeal, key: "Q" },
   { id: "historial", title: "Historial", icon: IcHistory, key: "H" },
 ];
 
@@ -146,7 +147,8 @@ export function Develop() {
         <HistogramView data={histogram} />
         <div className="panel-scroll">
           {!ready || !photo ? <p className="hint pad">Abre una foto para revelarla</p>
-            : tool === "editar" ? <EditPanel /> : tool === "geometria" ? <GeometryPanel /> : <HistoryPanel />}
+            : tool === "editar" ? <EditPanel /> : tool === "geometria" ? <GeometryPanel />
+              : tool === "corrector" ? <HealPanel /> : <HistoryPanel />}
         </div>
       </aside>
       <nav className="rail" aria-label="Herramientas">

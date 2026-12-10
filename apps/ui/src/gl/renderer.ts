@@ -110,6 +110,18 @@ export class Renderer {
     this.frameOk = false;
   }
 
+  // pincel corrector: reemplaza un pedazo de la vista previa (formato de /api/linear) en x, y
+  patch(data: ArrayBuffer, w: number, h: number, x: number, y: number) {
+    const gl = this.gl, n = w * h * 4;
+    this.tex.forEach((t, i) => {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, w, h, gl.RGBA, gl.HALF_FLOAT, new Uint16Array(data, i * n * 2, n));
+    });
+    this.frameOk = false;
+  }
+
   // el pedazo a resolución completa (formato de /api/detail) y dónde va en la foto
   setDetail(data: ArrayBuffer, w: number, h: number, box: Box) {
     this.dtex.forEach((t) => this.gl.deleteTexture(t));

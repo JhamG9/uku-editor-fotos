@@ -126,6 +126,37 @@ def detail(path: str = Query(...), l: float = 0, t: float = 0, r: float = 1, b: 
         "Access-Control-Expose-Headers": "X-Width, X-Height, X-Box"})
 
 
+class RetouchBody(BaseModel):
+    path: str
+    prev: list = []
+    retouch: list = []
+
+
+@router.post("/retouch")
+def retouch_patch(body: RetouchBody):
+    """Pincel corrector: el pedazo de la vista previa que cambia de los trazos prev a retouch, ya corregido, en el
+    formato de /linear. X-At: dónde va (x, y en píxeles de la vista previa). Sin cambios, vacío."""
+    data, w, h, x, y = photos.retouch_patch(photos.check(body.path), body.prev, body.retouch)
+    return Response(data, media_type="application/octet-stream", headers={
+        **NO_CACHE, "X-Width": str(w), "X-Height": str(h), "X-At": f"{x},{y}",
+        "Access-Control-Expose-Headers": "X-Width, X-Height, X-At"})
+
+
+class SourceBody(BaseModel):
+    path: str
+    spot: dict
+    before: list = []
+
+
+@router.post("/retouch/source")
+def retouch_source(body: SourceBody):
+    """Corregir automático: de dónde copiar para un trazo nuevo (dx, dy en 0-1 de la foto)."""
+    try:
+        return photos.retouch_source(photos.check(body.path), body.spot, body.before)
+    except ValueError as e:
+        return JSONResponse({"error": str(e)}, status_code=400)
+
+
 @router.get("/preview")
 def preview(path: str = Query(...), edge: int | None = None):
     """La vista previa con su receta guardada (para el navegador y las miniaturas)."""

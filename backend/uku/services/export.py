@@ -5,7 +5,7 @@ from pathlib import Path
 from PIL import Image, ImageCms
 
 from uku import config
-from uku.core import develop, metadata, raw
+from uku.core import develop, metadata, raw, retouch
 
 SRGB_ICC = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
 
@@ -24,7 +24,8 @@ def export_jpeg(src: Path, settings: dict | None = None, folder: Path | None = N
     t = time.time()
     folder = folder or config.EXPORT
     folder.mkdir(parents=True, exist_ok=True)
-    img = develop.develop(raw.decode(src), settings)      # guías a resolución completa: se ve igual que en vivo
+    lin = retouch.apply(raw.decode(src), retouch.normalize((settings or {}).get("retouch")), copy=False)
+    img = develop.develop(lin, settings)                   # guías a resolución completa: se ve igual que en vivo
     out = out_path(src, folder)
     tmp = out.with_name(out.name + ".parcial")
     h, w = img.shape[:2]

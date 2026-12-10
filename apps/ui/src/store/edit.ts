@@ -2,10 +2,17 @@
 // apagados con el ojo (solo para mirar: no cambian la receta).
 import { create } from "zustand";
 import type { Rect } from "../gl/cropfit";
+import type { SpotMode } from "../gl/params";
 
 export type Module = "biblioteca" | "revelar";
 export type View = "despues" | "antes" | "dividido";
-export type Tool = "editar" | "geometria" | "historial";
+export type Tool = "editar" | "geometria" | "corrector" | "historial";
+// el pincel corrector: tamaño (diámetro en píxeles del RAW), desvanecer y opacidad, como en Lightroom
+export type Brush = { mode: SpotMode; size: number; feather: number; opacity: number };
+const BRUSH: Brush = { mode: "heal", size: 60, feather: 50, opacity: 100 };
+function loadBrush(): Brush {
+  try { return { ...BRUSH, ...JSON.parse(localStorage.getItem("uku.brush") || "{}") }; } catch { return BRUSH; }
+}
 // encajar: la foto entera; rellenar: llena el visor; un número: píxeles de pantalla por píxel de la foto (1 = 100 %)
 export type Zoom = "encajar" | "rellenar" | number;
 export const ZOOMS = [1 / 8, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 1, 2, 3, 4, 8, 16];
@@ -36,6 +43,14 @@ type EditState = {
   aspect: number;
   cropView: Rect | null;
   overlay: Overlay;           // la guía dentro del recorte
+  brush: Brush;
+  setBrush: (b: Partial<Brush>) => void;
+  spot: number | null;        // el trazo elegido del pincel corrector
+  setSpot: (i: number | null) => void;
+  cloneFrom: [number, number] | null;      // clonar: el origen elegido con ⌥ clic (0-1 de la foto)
+  cloneOffset: [number, number] | null;    // y, después del primer trazo, el desplazamiento (alineado)
+  setCloneFrom: (p: [number, number] | null) => void;
+  setCloneOffset: (o: [number, number] | null) => void;
   setOverlay: (o: Overlay) => void;      // recortando: el recuadro que se encuadra en el visor (null: el recorte de ahora)
   setAspect: (a: number) => void;
   setModule: (m: Module) => void;
@@ -63,13 +78,25 @@ export const useEdit = create<EditState>((set) => ({
   aspect: 0,
   cropView: null,
   overlay: "tercios",
+  brush: loadBrush(),
+  setBrush: (b) => set((s) => {
+    const brush = { ...s.brush, ...b };
+    localStorage.setItem("uku.brush", JSON.stringify(brush));
+    return { brush };
+  }),
+  spot: null,
+  setSpot: (spot) => set({ spot }),
+  cloneFrom: null,
+  cloneOffset: null,
+  setCloneFrom: (cloneFrom) => set({ cloneFrom, cloneOffset: null }),
+  setCloneOffset: (cloneOffset) => set({ cloneOffset }),
   setOverlay: (overlay) => set({ overlay }),
   setAspect: (aspect) => set({ aspect }),
   setModule: (module) => set({ module }),
   setView: (view) => set({ view }),
   toggleBefore: () => set((s) => ({ view: s.view === "antes" ? "despues" : "antes" })),
   toggleSplit: () => set((s) => ({ view: s.view === "dividido" ? "despues" : "dividido" })),
-  setTool: (tool) => set({ tool }),
+  setTool: (tool) => set({ tool, spot: null }),
   setZoom: (zoom) => set({ zoom }),
   setChrome: (chrome) => set({ chrome }),
   toggle: (k) => set((s) => ({ [k]: !s[k] })),

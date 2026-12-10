@@ -40,3 +40,9 @@ export const IcRotR = () => (<I><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" strokeD
 export const IcRotL = () => (<I><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" strokeDasharray="1.6 2.4" /><path d="M6 3v4h4" /></I>);
 export const IcFlipH = () => (<I><path d="M12 3v18" strokeDasharray="2 2" /><path d="M9 7 4 12l5 5z" /><path d="M15 7l5 5-5 5z" /></I>);
 export const IcFlipV = () => (<I><path d="M3 12h18" strokeDasharray="2 2" /><path d="M7 9l5-5 5 5z" /><path d="M7 15l5 5 5-5z" /></I>);
+// pincel corrector: una curita, como el de Photoshop
+export const IcHeal = () => (
+  <I><path d="M4.6 14.2 14.2 4.6a3 3 0 0 1 4.2 0l1 1a3 3 0 0 1 0 4.2l-9.6 9.6a3 3 0 0 1-4.2 0l-1-1a3 3 0 0 1 0-4.2z" />
+    <path d="M9.5 9.5l5 5" /><circle cx="11" cy="12" r=".4" /><circle cx="12" cy="11" r=".4" /><circle cx="13" cy="13" r=".4" /></I>
+);
+export const IcTrash = () => (<I><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></I>);

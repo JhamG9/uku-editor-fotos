@@ -128,8 +128,10 @@ export const useDevelop = create<DevelopState>((set, get) => {
     copy: () => { const s = get().settings; if (s) set({ clipboard: clone(s) }); },
     paste: () => {
       const c = get().clipboard;
-      if (!c || !get().settings) return;
-      set({ settings: clone(c) });
+      const cur = get().settings;
+      if (!c || !cur) return;
+      // las correcciones del pincel son de cada foto: no se pegan (como en Lightroom por defecto)
+      set({ settings: { ...clone(c), retouch: clone(cur.retouch ?? []) } });
       get().commit("Pegar ajustes");
     },
 
