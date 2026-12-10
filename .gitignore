@@ -1,0 +1,49 @@
+# Datos del usuario (recetas, estilo aprendido, caché): nunca van al repositorio
+/.cache/
+/preferencias.json
+/estilo/
+
+# Fotos RAW y exportadas sueltas, estén donde estén
+*.ARW
+*.arw
+*.CR2
+*.CR3
+*.NEF
+*.RAF
+*.DNG
+*.dng
+*.uku.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Node / builds
+node_modules/
+dist/
+
+# App compilada (tools/app/build.sh) e instalador
+/Uku.app/
+/build/
+*.dmg
+
+# Sistema
+.DS_Store
+.claude/
+
+# Datos de desarrollo
+/Exportados/
+/pruebas-raw/
+/Fotos/
+
+# Tu estilo aprendido (tus fotos y sus ediciones)
+/Estilo/
+
+# Fotos tuyas usadas en pruebas (el repositorio es público)
+/docs/img/antes-despues-*.jpg
+/docs/img/nitidez-visor.jpg
+/docs/img/mi-estilo-prueba.jpg
